@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Our Christmas Advent Calendar</title>
+  <style>
+    :root {
+      --gold: #ffd97d;
+      --gold-glow: rgba(255, 217, 125, 0.75);
+      --crimson: #8b1e24;
+      --cream: #fdf6e7;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #2a1814 0%, #140b09 70%, #0b0605 100%);
+      color: var(--cream);
+      font-family: Georgia, "Times New Roman", serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow-x: hidden;
+    }
+
+    /* Preview banner when ?preview=all or ?date= is used */
+    .preview-banner {
+      display: none;
+      background: rgba(139, 30, 36, 0.92);
+      border: 1px solid var(--gold);
+      color: var(--cream);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      margin-bottom: 12px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      text-align: center;
+    }
+
+    /* Main responsive container matching Outline.jpg aspect ratio */
+    .calendar-wrapper {
+      position: relative;
+      width: min(94vw, 760px);
+      border-radius: 14px;
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.75),
+        0 0 0 2px rgba(255, 217, 125, 0.2);
+      overflow: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .calendar-bg {
+      display: block;
+      width: 100%;
+      height: auto;
+      pointer-events: none;
+    }
+
+    /* Interactive Door Hitboxes */
+    .door {
+      position: absolute;
+      border: none;
+      background: transparent;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: box-shadow 0.25s ease, background-color 0.25s ease, transform 0.2s ease;
+      outline: none;
+    }
+
+    /* Locked Doors */
+    .door.locked {
+      cursor: not-allowed;
+    }
+
+    .door.locked:hover {
+      background: rgba(20, 12, 10, 0.14);
+    }
+
+    /* Unlocked Doors (Available to open) */
+    .door.unlocked {
+      box-shadow: inset 0 0 0 2px rgba(255, 217, 125, 0.35);
+    }
+
+    .door.unlocked:hover,
+    .door.unlocked:focus-visible {
+      background: rgba(255, 232, 165, 0.16);
+      box-shadow:
+        inset 0 0 18px rgba(255, 217, 125, 0.55),
+        0 0 16px rgba(255, 217, 125, 0.65);
+    }
+
+    /* Today's featured door gets a gentle warm pulse */
+    .door.today {
+      animation: todayPulse 2.4s infinite ease-in-out;
+    }
+
+    @keyframes todayPulse {
+      0%, 100% {
+        box-shadow:
+          inset 0 0 10px rgba(255, 217, 125, 0.35),
+          0 0 8px rgba(255, 217, 125, 0.3);
+      }
+      50% {
+        box-shadow:
+          inset 0 0 22px rgba(255, 217, 125, 0.75),
+          0 0 20px rgba(255, 217, 125, 0.7);
+      }
+    }
+
+    /* Subtle badge for doors already watched */
+    .door.opened::after {
+      content: "★";
+      position: absolute;
+      top: 5px;
+      right: 6px;
+      font-size: clamp(11px, 1.5vw, 15px);
+      color: var(--gold);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+      pointer-events: none;
+    }
+
+    /* Shake animation when clicking a future date */
+    .door.shake {
+      animation: doorShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    @keyframes doorShake {
+      10%, 90% { transform: translateX(-2px); }
+      20%, 80% { transform: translateX(3px); }
+      30%, 50%, 70% { transform: translateX(-4px); }
+      40%, 60% { transform: translateX(4px); }
+    }
+
+    /* Toast message for locked doors */
+    .toast {
+      position: fixed;
+      bottom: 26px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(28, 16, 14, 0.95);
+      border: 1px solid var(--gold);
+      color: var(--cream);
+      padding: 11px 22px;
+      border-radius: 999px;
+      font-size: 0.98rem;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 900;
+      white-space: nowrap;
+    }
+
+    .toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Fullscreen Zoom Lightbox */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 5, 4, 0.88);
+      backdrop-filter: blur(6px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s ease;
+      z-index: 998;
+    }
+
+    .backdrop.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .zoom-stage {
+      position: fixed;
+      z-index: 999;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #0d0807;
+      box-shadow:
+        0 25px 70px rgba(0, 0, 0, 0.9),
+        0 0 0 2px var(--gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition:
+        top 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+        left 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+        width 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+        height 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.25s ease;
+    }
+
+    .zoom-stage video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+      display: block;
+    }
+
+    .stage-header {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s ease 0.35s;
+    }
+
+    .zoom-stage.expanded .stage-header {
+      opacity: 1;
+    }
+
+    .day-pill {
+      background: rgba(20, 12, 10, 0.82);
+      border: 1px solid rgba(255, 217, 125, 0.6);
+      color: var(--gold);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.95rem;
+      letter-spacing: 0.03em;
+    }
+
+    .close-btn {
+      pointer-events: auto;
+      background: rgba(139, 30, 36, 0.92);
+      border: 1px solid var(--gold);
+      color: var(--cream);
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      font-size: 1.3rem;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+
+    .close-btn:hover {
+      transform: scale(1.08);
+      background: #a8242b;
+    }
+
+    .missing-msg {
+      display: none;
+      padding: 28px;
+      text-align: center;
+      color: var(--cream);
+      max-width: 420px;
+    }
+
+    .missing-msg h2 {
+      color: var(--gold);
+      margin-bottom: 10px;
+      font-size: 1.4rem;
+    }
+
+    .missing-msg p {
+      line-height: 1.5;
+      opacity: 0.9;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="previewBanner" class="preview-banner"></div>
+
+  <main class="calendar-wrapper" id="calendarWrapper">
+    <img
+      src="assets/Outline.jpg"
+      alt="Our Christmas Advent Calendar"
+      class="calendar-bg"
+      id="calendarBg"
+    />
+    <!-- 25 interactive doors are injected here by JS -->
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="backdrop" class="backdrop"></div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURATION
+    // =========================================================================
+    const CONFIG = {
+      year: 2026,
+      month: 12, // December
+      timeZone: "Europe/London",
+      videoPathTemplate: (day) => `assets/door-${day}.mp4`,
+      storageKey: "knitted_advent_2026_opened"
+    };
+
+    // Exact percentage coordinates for the 25 doors on Outline.jpg
+    // Grid: 5 rows x 5 columns matching the baked-in knitted numbers
+    const DOORS = [
+      // Row 1
+      { day: 1,  left: 5.5,  top: 19.2, width: 17.2, height: 14.3 },
+      { day: 14, left: 23.6, top: 19.2, width: 17.2, height: 14.3 },
+      { day: 7,  left: 41.7, top: 19.2, width: 17.2, height: 14.3 },
+      { day: 21, left: 59.8, top: 19.2, width: 17.2, height: 14.3 },
+      { day: 12, left: 77.8, top: 19.2, width: 17.2, height: 14.3 },
+
+      // Row 2
+      { day: 19, left: 5.5,  top: 35.1, width: 17.2, height: 14.3 },
+      { day: 3,  left: 23.6, top: 35.1, width: 17.2, height: 14.3 },
+      { day: 8,  left: 41.7, top: 35.1, width: 17.2, height: 14.3 },
+      { day: 24, left: 59.8, top: 35.1, width: 17.2, height: 14.3 },
+      { day: 15, left: 77.8, top: 35.1, width: 17.2, height: 14.3 },
+
+      // Row 3
+      { day: 10, left: 5.5,  top: 50.8, width: 17.2, height: 14.3 },
+      { day: 2,  left: 23.6, top: 50.8, width: 17.2, height: 14.3 },
+      { day: 25, left: 41.7, top: 50.8, width: 17.2, height: 14.3 },
+      { day: 18, left: 59.8, top: 50.8, width: 17.2, height: 14.3 },
+      { day: 5,  left: 77.8, top: 50.8, width: 17.2, height: 14.3 },
+
+      // Row 4
+      { day: 17, left: 5.5,  top: 66.5, width: 17.2, height: 14.3 },
+      { day: 4,  left: 23.6, top: 66.5, width: 17.2, height: 14.3 },
+      { day: 22, left: 41.7, top: 66.5, width: 17.2, height: 14.3 },
+      { day: 13, left: 59.8, top: 66.5, width: 17.2, height: 14.3 },
+      { day: 9,  left: 77.8, top: 66.5, width: 17.2, height: 14.3 },
+
+      // Row 5
+      { day: 6,  left: 5.5,  top: 82.2, width: 17.2, height: 14.3 },
+      { day: 23, left: 23.6, top: 82.2, width: 17.2, height: 14.3 },
+      { day: 11, left: 41.7, top: 82.2, width: 17.2, height: 14.3 },
+      { day: 20, left: 59.8, top: 82.2, width: 17.2, height: 14.3 },
+      { day: 16, left: 77.8, top: 82.2, width: 17.2, height: 14.3 }
+    ];
+
+    // =========================================================================
+    // DATE & UNLOCK LOGIC (UK TIME)
+    // =========================================================================
+    function getUnlockStatus() {
+      const params = new URLSearchParams(window.location.search);
+      const previewAll = params.get("preview") === "all";
+      const simulatedDate = params.get("date"); // e.g. ?date=2026-12-05
+
+      const banner = document.getElementById("previewBanner");
+
+      if (previewAll) {
+        banner.style.display = "block";
+        banner.textContent = "Preview Mode Active — All 25 doors unlocked for testing";
+        return { maxUnlockedDay: 25, todayDay: 25, isPreview: true };
+      }
+
+      if (simulatedDate && /^\d{4}-\d{2}-\d{2}$/.test(simulatedDate)) {
+        const [y, m, d] = simulatedDate.split("-").map(Number);
+        banner.style.display = "block";
+        banner.textContent = `Simulated Date: ${simulatedDate}`;
+        return evaluateDate(y, m, d);
+      }
+
+      // Extract current UK date components reliably
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: CONFIG.timeZone,
+        year: "numeric",
+        month: "numeric",
+        day: "numeric"
+      }).formatToParts(new Date());
+
+      const year = Number(parts.find((p) => p.type === "year").value);
+      const month = Number(parts.find((p) => p.type === "month").value);
+      const day = Number(parts.find((p) => p.type === "day").value);
+
+      return evaluateDate(year, month, day);
+    }
+
+    function evaluateDate(year, month, day) {
+      if (year > CONFIG.year) {
+        return { maxUnlockedDay: 25, todayDay: null };
+      }
+      if (year < CONFIG.year || month < CONFIG.month) {
+        return { maxUnlockedDay: 0, todayDay: null };
+      }
+      const cappedDay = Math.min(day, 25);
+      return {
+        maxUnlockedDay: cappedDay,
+        todayDay: day <= 25 ? day : null
+      };
+    }
+
+    // =========================================================================
+    // STORAGE FOR ALREADY-OPENED DOORS
+    // =========================================================================
+    function getOpenedDoors() {
+      try {
+        return new Set(JSON.parse(localStorage.getItem(CONFIG.storageKey) || "[]"));
+      } catch {
+        return new Set();
+      }
+    }
+
+    function markDoorOpened(day) {
+      const opened = getOpenedDoors();
+      opened.add(day);
+      try {
+        localStorage.setItem(CONFIG.storageKey, JSON.stringify([...opened]));
+      } catch {}
+    }
+
+    // =========================================================================
+    // TOAST NOTIFICATION
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.classList.add("visible");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("visible"), 2600);
+    }
+
+    // =========================================================================
+    // DOOR-TO-FULLSCREEN ZOOM PLAYER
+    // =========================================================================
+    let activeStage = null;
+    let activeDoorEl = null;
+
+    function openDoor(doorData, doorEl) {
+      if (activeStage) return;
+
+      const rect = doorEl.getBoundingClientRect();
+      const backdrop = document.getElementById("backdrop");
+
+      // Create stage positioned directly over the clicked door window
+      const stage = document.createElement("div");
+      stage.className = "zoom-stage";
+      stage.style.top = `${rect.top}px`;
+      stage.style.left = `${rect.left}px`;
+      stage.style.width = `${rect.width}px`;
+      stage.style.height = `${rect.height}px`;
+
+      stage.innerHTML = `
+        <div class="stage-header">
+          <span class="day-pill">December ${doorData.day}</span>
+          <button class="close-btn" aria-label="Close video" title="Close (Esc)">✕</button>
+        </div>
+        <video playsinline controls autoplay preload="auto"></video>
+        <div class="missing-msg">
+          <h2>December ${doorData.day}</h2>
+          <p>Still knitting today's surprise — check back soon!</p>
+        </div>
+      `;
+
+      document.body.appendChild(stage);
+      activeStage = stage;
+      activeDoorEl = doorEl;
+
+      const video = stage.querySelector("video");
+      const missingMsg = stage.querySelector(".missing-msg");
+      const closeBtn = stage.querySelector(".close-btn");
+
+      video.src = CONFIG.videoPathTemplate(doorData.day);
+
+      // Handle missing video gracefully while you're still uploading days
+      video.addEventListener("error", () => {
+        video.style.display = "none";
+        missingMsg.style.display = "block";
+      });
+
+      // Automatically zoom back into the door when the video finishes
+      video.addEventListener("ended", () => {
+        setTimeout(() => closeDoor(), 600);
+      });
+
+      closeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeDoor();
+      });
+
+      // Force browser layout flush so the transition animates from the door rect
+      stage.getBoundingClientRect();
+
+      // Calculate target fullscreen box (with comfortable padding around edges)
+      const pad = window.innerWidth < 600 ? 12 : 28;
+      const targetW = window.innerWidth - pad * 2;
+      const targetH = window.innerHeight - pad * 2;
+
+      backdrop.classList.add("active");
+      stage.classList.add("expanded");
+      stage.style.top = `${pad}px`;
+      stage.style.left = `${pad}px`;
+      stage.style.width = `${targetW}px`;
+      stage.style.height = `${targetH}px`;
+
+      markDoorOpened(doorData.day);
+      doorEl.classList.add("opened");
+    }
+
+    function closeDoor() {
+      if (!activeStage || !activeDoorEl) return;
+
+      const stage = activeStage;
+      const rect = activeDoorEl.getBoundingClientRect();
+      const backdrop = document.getElementById("backdrop");
+      const video = stage.querySelector("video");
+
+      if (video) {
+        video.pause();
+      }
+
+      stage.classList.remove("expanded");
+      backdrop.classList.remove("active");
+
+      // Zoom smoothly back into the door window
+      stage.style.top = `${rect.top}px`;
+      stage.style.left = `${rect.left}px`;
+      stage.style.width = `${rect.width}px`;
+      stage.style.height = `${rect.height}px`;
+      stage.style.opacity = "0";
+
+      setTimeout(() => {
+        stage.remove();
+        activeStage = null;
+        activeDoorEl = null;
+      }, 550);
+    }
+
+    document.getElementById("backdrop").addEventListener("click", closeDoor);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeDoor();
+    });
+
+    // =========================================================================
+    // INITIALIZE CALENDAR DOORS
+    // =========================================================================
+    function initCalendar() {
+      const wrapper = document.getElementById("calendarWrapper");
+      const { maxUnlockedDay, todayDay } = getUnlockStatus();
+      const openedDoors = getOpenedDoors();
+
+      DOORS.forEach((door) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "door";
+        btn.style.left = `${door.left}%`;
+        btn.style.top = `${door.top}%`;
+        btn.style.width = `${door.width}%`;
+        btn.style.height = `${door.height}%`;
+
+        const isUnlocked = door.day <= maxUnlockedDay;
+
+        if (isUnlocked) {
+          btn.classList.add("unlocked");
+          btn.setAttribute("aria-label", `Open December ${door.day}`);
+          if (door.day === todayDay) btn.classList.add("today");
+          if (openedDoors.has(door.day)) btn.classList.add("opened");
+
+          btn.addEventListener("click", () => openDoor(door, btn));
+        } else {
+          btn.classList.add("locked");
+          btn.setAttribute("aria-label", `December ${door.day} (Locked until December ${door.day})`);
+
+          btn.addEventListener("click", () => {
+            btn.classList.remove("shake");
+            void btn.offsetWidth; // restart animation
+            btn.classList.add("shake");
+            showToast(`No peeking! Door ${door.day} opens on December ${door.day}.`);
+          });
+        }
+
+        wrapper.appendChild(btn);
+      });
+    }
+
+    initCalendar();
+  </script>
+</body>
+</html>
